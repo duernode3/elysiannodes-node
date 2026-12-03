@@ -108,6 +108,24 @@ const server = http.createServer((req, res) => {
     res.end('ok');
     return;
   }
+  // Static files from www/ (subscription files and probe pages): only
+  // .txt and .html, no directory traversal. Anything else falls through
+  // to the xray proxy below.
+  const urlPath = req.url.split('?')[0];
+  if (/^\/[A-Za-z0-9._-]+\.(txt|html)$/.test(urlPath)) {
+    const file = path.join(WWW_ROOT, urlPath.slice(1));
+    const type = urlPath.endsWith('.txt') ? 'text/plain; charset=utf-8' : 'text/html; charset=utf-8';
+    fs.readFile(file, (err, data) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('not found');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': type });
+      res.end(data);
+    });
+    return;
+  }
   const upstream = http.request(
     { host: '127.0.0.1', port: XRAY_PORT, path: req.url, method: req.method, headers: req.headers },
     (up) => {
